@@ -48,6 +48,7 @@
 
     <!-- SweetAlert2 للنوافذ الأنيقة -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
+    <script src="script.js" defer></script>
 
     <!-- مولّد رموز QR -->
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
@@ -540,6 +541,58 @@
             outline: none;
             border-color: var(--gold);
             background: var(--white);
+        }
+
+        /* ===== لوحة تجريب الأذان والتنبيهات ===== */
+        .test-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            padding: 12px 16px 4px;
+        }
+
+        .test-grid label {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 0.78rem;
+            color: var(--text-light);
+        }
+
+        .test-grid input {
+            width: 100%;
+            height: 40px;
+            border: 1.5px solid rgba(13, 59, 46, 0.18);
+            border-radius: 12px;
+            background: var(--cream);
+            padding: 0 12px;
+            font-family: inherit;
+            font-size: 0.92rem;
+            color: var(--text-dark);
+            text-align: center;
+        }
+
+        .test-grid input:focus {
+            outline: none;
+            border-color: var(--gold);
+            background: var(--white);
+        }
+
+        .test-actions {
+            display: flex;
+            gap: 10px;
+            padding: 12px 16px 4px;
+        }
+
+        .test-actions button {
+            flex: 1;
+        }
+
+        .test-info {
+            padding: 6px 16px 14px;
+            font-size: 0.78rem;
+            color: var(--text-light);
+            min-height: 20px;
         }
 
         /* ===== قائمة المدن ===== */
@@ -1052,6 +1105,37 @@
                 </div>
                 <div class="city-list" id="cityList"></div>
             </div>
+
+            <div class="row" style="margin-top:10px;border-top:1px solid rgba(13,59,46,.10);padding-top:14px">
+                <div class="row-text">
+                    <div class="row-title">تجريب الأذان والتنبيهات</div>
+                    <div class="row-sub">يعمل عبر المجدول الأصلي في الخلفية، ولا يغيّر جدول الصلوات</div>
+                </div>
+            </div>
+
+            <div class="test-grid">
+                <label>الأذان بعد (ثانية)
+                    <input type="number" id="testDelay" min="10" max="3600" step="1" value="60" inputmode="numeric">
+                </label>
+                <label>التنبيه قبل (ثانية)
+                    <input type="number" id="testBefore" min="1" max="600" step="1" value="30" inputmode="numeric">
+                </label>
+                <label>تكرار كل (ثانية)
+                    <input type="number" id="testRepeat" min="2" max="300" step="1" value="10" inputmode="numeric">
+                </label>
+            </div>
+
+            <div class="test-actions">
+                <button class="btn-gold" id="testStart" type="button">
+                    <i class="fas fa-play"></i>
+                    بدء الاختبار
+                </button>
+                <button class="btn-outline" id="testCancel" type="button">
+                    <i class="fas fa-stop"></i>
+                    إلغاء
+                </button>
+            </div>
+            <div class="test-info" id="testInfo">جاهز — الإعدادات الافتراضية: أذان بعد 60 ثانية، تنبيه قبل 30 ثانية، تكرار كل 10 ثوانٍ.</div>
         </section>
 
         <!-- التذكيرات -->
@@ -1087,6 +1171,17 @@
                 </button>
             </div>
 
+            <div class="row" id="alarmRow" hidden>
+                <div class="row-text">
+                    <div class="row-title">المنبهات الدقيقة (Android)</div>
+                    <div class="row-sub" id="alarmState">مطلوبة لضمان وقت الأذان</div>
+                </div>
+                <button class="btn-outline" id="alarmBtn" type="button">
+                    <i class="fas fa-clock"></i>
+                    تفعيل
+                </button>
+            </div>
+
             <div class="row">
                 <div class="row-text">
                     <div class="row-title">تجربة التنبيه</div>
@@ -1111,7 +1206,7 @@
 
             <p class="note">
                 <i class="fas fa-circle-info"></i>
-                <span>يعمل التذكير أثناء فتح الصفحة في المتصفح — أبقِ التبويب مفتوحًا.</span>
+                <span>في المتصفح يعمل التذكير أثناء فتح الصفحة. في Android يُجدوَل الأذان تلقائيًا، فعّل الإشعارات والمنبهات الدقيقة من هنا.</span>
             </p>
         </section>
 
@@ -1553,17 +1648,106 @@
             } catch (e) { return null; }
         }
 
+        function syncRemindersFromSettings() {
+            try {
+                if (window.SalatNotifications && window.SalatNotifications.hasNative()) {
+                    window.SalatNotifications.refresh();
+                }
+            } catch (e) {}
+        }
+
+        function testNotifyApi() {
+            try {
+                return (window.SalatNotifications && window.SalatNotifications.hasNative())
+                    ? window.SalatNotifications : null;
+            } catch (e) { return null; }
+        }
+
+        function fmtTestTime(ms) {
+            if (!ms) return '--:--:--';
+            return new Date(ms).toLocaleTimeString('ar', {
+                hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+        }
+
+        function updateTestInfo() {
+            const el = $('testInfo');
+            const api = testNotifyApi();
+            if (!api || typeof api.testState !== 'function') {
+                el.textContent = 'التجريب يعمل داخل تطبيق Android فقط.';
+                return;
+            }
+            Promise.resolve(api.testState()).then(r => {
+                if (!r || !r.active) {
+                    el.textContent = 'جاهز — الإعدادات الافتراضية: أذان بعد 60 ثانية، تنبيه قبل 30 ثانية، تكرار كل 10 ثوانٍ.';
+                    return;
+                }
+                el.textContent = 'قيد التشغيل: ' + r.reminders + ' تنبيه متكرر · الأذان '
+                    + fmtTestTime(r.adhanAt) + ' · التالي ' + fmtTestTime(r.nextAt);
+            }).catch(() => {});
+        }
+
+        function startReminderTest() {
+            const api = testNotifyApi();
+            if (!api || typeof api.scheduleTest !== 'function') {
+                showToast('التجريب يحتاج تطبيق Android');
+                return;
+            }
+            const delay = parseInt($('testDelay').value, 10);
+            const before = parseInt($('testBefore').value, 10);
+            const repeat = parseInt($('testRepeat').value, 10);
+            if (!(delay >= 10 && delay <= 3600)) { showToast('الأذان يجب أن يكون بعد 10 إلى 3600 ثانية'); return; }
+            if (!(before >= 1 && before < delay)) { showToast('التنبيه يجب أن يكون قبل الأذان وبأقل من تأخيره'); return; }
+            if (!(repeat >= 2 && repeat <= 300)) { showToast('فاصل التكرار يجب أن يكون 2 إلى 300 ثانية'); return; }
+
+            const cfg = {
+                delaySec: delay,
+                beforeSec: before,
+                repeatSec: repeat,
+                src: window.SalatSchedule ? window.SalatSchedule.getSrc() : '',
+                city: place && place.name ? place.name : '',
+                tz: place && place.tz ? place.tz : '',
+                date: new Date().toLocaleDateString('ar'),
+                time: 'تجريبي'
+            };
+
+            Promise.resolve(api.requestPermission()).then(() => api.scheduleTest(cfg)).then(res => {
+                if (!res || !res.scheduled) {
+                    showToast('تعذر جدولة الاختبار — تحقق من الأذونات');
+                    return;
+                }
+                showToast('بدأ الاختبار: تنبيهات متكررة ثم أذان بعد ' + delay + ' ثانية');
+                updateTestInfo();
+            }).catch(() => showToast('تعذر جدولة الاختبار'));
+        }
+
+        function cancelReminderTest() {
+            const api = testNotifyApi();
+            if (!api || typeof api.cancelTest !== 'function') return;
+            Promise.resolve(api.cancelTest()).then(() => {
+                showToast('أُلغي اختبار الأذان والتنبيهات');
+                updateTestInfo();
+            }).catch(() => {});
+        }
+
         function refreshNotifUI() {
             const nb = nativeApp();
             if (nb) {
+                $('alarmRow').hidden = false;
                 try {
-                    nb.state().then(r => {
+                    Promise.resolve(nb.state()).then(r => {
                         $('notifState').textContent = r.granted ? 'مفعّلة' : 'غير مفعّلة';
                         $('notifBtn').hidden = !!r.granted;
+                        const exact = r && r.exact !== false;
+                        $('alarmState').textContent = exact
+                            ? 'مفعّلة — الأذان والمقاطع الصوتية تُجدوَل بالوقت المطلق'
+                            : 'غير مفعّلة — مطلوبة لضمان الأذان وتشغيل المقاطع في الخلفية';
+                        $('alarmBtn').hidden = exact;
                     }).catch(() => {});
                 } catch (e) {}
                 return;
             }
+            $('alarmRow').hidden = true;
             if (!('Notification' in window)) {
                 $('notifState').textContent = 'غير مدعومة في هذا المتصفح';
                 $('notifBtn').hidden = true;
@@ -1602,6 +1786,25 @@
                 });
             } catch (e) {
                 showToast('تعذر طلب الإشعارات');
+            }
+        }
+
+        function openExactAlarms() {
+            const nb = nativeApp();
+            if (!nb || !nb.openAlarmSettings) {
+                showToast('هذا الإعداد متاح في تطبيق Android فقط');
+                return;
+            }
+            try {
+                Promise.resolve(nb.openAlarmSettings()).then(r => {
+                    showToast(r && r.opened
+                        ? 'فعّل التطبيق في شاشة «المنبهات والتذكيرات» ثم عد إلى صلاتي'
+                        : 'تعذر فتح إعدادات المنبهات');
+                    setTimeout(refreshNotifUI, 1500);
+                    setTimeout(refreshNotifUI, 3500);
+                }).catch(() => showToast('تعذر فتح إعدادات المنبهات'));
+            } catch (e) {
+                showToast('تعذر فتح إعدادات المنبهات');
             }
         }
 
@@ -1750,6 +1953,13 @@
         }
 
         function wipeAll() {
+            try {
+                if (nativeApp() && nativeApp().cancelAlarms) nativeApp().cancelAlarms();
+                if (window.SalatNotifications) {
+                    if (window.SalatNotifications.wipe) window.SalatNotifications.wipe();
+                    else window.SalatNotifications.cancel();
+                }
+            } catch (e) {}
             const keys = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
@@ -1817,6 +2027,9 @@
             renderCities('');
             updateRemUI();
             refreshNotifUI();
+            updateTestInfo();
+            setInterval(updateTestInfo, 2000);
+            document.addEventListener('salat:test-sync', updateTestInfo);
             initNav();
 
             // الموقع
@@ -1836,6 +2049,9 @@
 
             $('citySearch').addEventListener('input', (e) => renderCities(e.target.value));
 
+            $('testStart').addEventListener('click', startReminderTest);
+            $('testCancel').addEventListener('click', cancelReminderTest);
+
             $('cityList').addEventListener('click', (e) => {
                 const item = e.target.closest('[data-city]');
                 if (!item) return;
@@ -1848,6 +2064,8 @@
                 $('cityBox').hidden = true;
                 $('citySearch').value = '';
                 renderCities('');
+                if (window.SalatSchedule) window.SalatSchedule.refresh(false);
+                syncRemindersFromSettings();
                 showToast('تم اختيار: ' + place.name);
             });
 
@@ -1857,10 +2075,16 @@
                 s.enabled = !s.enabled;
                 try { localStorage.setItem(K_REM, JSON.stringify(s)); } catch (e) {}
                 updateRemUI();
+                syncRemindersFromSettings();
                 showToast(s.enabled ? 'تم تفعيل التذكيرات' : 'تم إيقاف التذكيرات');
             });
 
             $('notifBtn').addEventListener('click', askNotifications);
+            $('alarmBtn').addEventListener('click', openExactAlarms);
+            document.addEventListener('salat:permission', refreshNotifUI);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) refreshNotifUI();
+            });
 
             $('testBtn').addEventListener('click', () => {
                 const nb = nativeApp();
